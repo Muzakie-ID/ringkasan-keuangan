@@ -4,7 +4,7 @@
 $host = 'localhost'; // Ganti jika host Anda berbeda
 $user = 'root';      // Ganti dengan username database Anda
 $pass = 'root';          // Ganti dengan password database Anda
-$db   = 'db_keuangan'; // Ganti dengan nama database Anda
+$db   = 'db_keuangan_new'; // Ganti dengan nama database Anda
 
 $koneksi = new mysqli($host, $user, $pass, $db);
 

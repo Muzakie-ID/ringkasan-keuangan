@@ -1,60 +1,73 @@
 <?php
-// index.php (Dashboard)
+// index.php (Versi Inventory Dashboard - 3 Tabel Terpisah - FIX)
 include 'koneksi.php';
 
-// Tentukan periode filter (untuk ringkasan UANG)
+// Fungsi helper untuk format Rupiah
+function format_rupiah($angka) {
+    // Tambahkan pengecekan null untuk keamanan
+    if ($angka === null) {
+        return 'Rp 0';
+    }
+    return 'Rp ' . number_format($angka, 0, ',', '.');
+}
+
+// --- 1. LOGIKA FILTER TANGGAL ---
 $periode = $_GET['periode'] ?? 'semua';
-$where_clause_uang = ''; // Filter untuk laporan keuangan (uang)
-$filter_tanggal_sql = ''; 
+$where_tanggal = ''; // Ini akan menyimpan kondisi SQL untuk tanggal
 
 switch ($periode) {
     case 'minggu_ini':
-        $where_clause_uang = "WHERE tanggal_input >= CURDATE() - INTERVAL 7 DAY";
-        $filter_tanggal_sql = "AND tanggal_input >= CURDATE() - INTERVAL 7 DAY";
+        $where_tanggal = "tanggal >= CURDATE() - INTERVAL 7 DAY";
         break;
     case 'bulan_ini':
-        $where_clause_uang = "WHERE MONTH(tanggal_input) = MONTH(CURDATE()) AND YEAR(tanggal_input) = YEAR(CURDATE())";
-        $filter_tanggal_sql = "AND MONTH(tanggal_input) = MONTH(CURDATE()) AND YEAR(tanggal_input) = YEAR(CURDATE())";
+        $where_tanggal = "MONTH(tanggal) = MONTH(CURDATE()) AND YEAR(tanggal) = YEAR(CURDATE())";
         break;
+    case 'semua':
     default:
-        $where_clause_uang = '';
-        $filter_tanggal_sql = '';
+        $where_tanggal = ''; // Tidak ada filter
         break;
 }
 
-// --- Query untuk Ringkasan KEUANGAN (Pakai Filter Tanggal) ---
-$sql_total_jual = "SELECT SUM(jumlah) as total FROM transaksi WHERE tipe = 'MASUK' $filter_tanggal_sql";
-$total_jual = $koneksi->query($sql_total_jual)->fetch_assoc()['total'] ?? 0;
-
-$sql_total_modal = "SELECT SUM(jumlah) as total FROM transaksi WHERE tipe = 'MODAL' $filter_tanggal_sql";
-$total_modal = $koneksi->query($sql_total_modal)->fetch_assoc()['total'] ?? 0;
-
-$sql_total_keluar = "SELECT SUM(jumlah) as total FROM transaksi WHERE tipe = 'OPERASIONAL' $filter_tanggal_sql";
-$total_keluar = $koneksi->query($sql_total_keluar)->fetch_assoc()['total'] ?? 0;
-
-$total_keuntungan_bersih = ($total_jual - $total_modal - $total_keluar);
+// Variabel untuk ditambahkan ke query
+$filter_sql_ringkasan = ($where_tanggal ? "AND " . $where_tanggal : "");
+$filter_sql_rincian = ($where_tanggal ? "AND t." . $where_tanggal : "");
 
 
-// --- Query untuk SISA STOK (TIDAK PAKAI Filter Tanggal) ---
-// Stok = Total Beli (MODAL) - Total Jual (MASUK) dari awal
-$sql_stok_beli = "SELECT SUM(qty) as total FROM transaksi WHERE tipe = 'MODAL'";
-$stok_beli = $koneksi->query($sql_stok_beli)->fetch_assoc()['total'] ?? 0;
+// --- 2. QUERY UNTUK KARTU RINGKASAN (Berdasarkan Filter Tanggal) ---
+$total_penjualan = $koneksi->query("SELECT SUM(total_transaksi) as total FROM transaksi WHERE tipe = 'PENJUALAN' $filter_sql_ringkasan")->fetch_assoc()['total'] ?? 0;
+$total_modal = $koneksi->query("SELECT SUM(total_transaksi) as total FROM transaksi WHERE tipe = 'MODAL' $filter_sql_ringkasan")->fetch_assoc()['total'] ?? 0;
+$total_operasional = $koneksi->query("SELECT SUM(total_transaksi) as total FROM transaksi WHERE tipe = 'OPERASIONAL' $filter_sql_ringkasan")->fetch_assoc()['total'] ?? 0;
 
-$sql_stok_jual = "SELECT SUM(qty) as total FROM transaksi WHERE tipe = 'MASUK'";
-$stok_jual = $koneksi->query($sql_stok_jual)->fetch_assoc()['total'] ?? 0;
+$total_keuntungan_bersih = $total_penjualan - $total_modal - $total_operasional;
 
-$sisa_stok = $stok_beli - $stok_jual;
+// --- 3. QUERY DAFTAR STOK (TIDAK terpengaruh filter tanggal) ---
+$result_stok = $koneksi->query("SELECT nama_produk, stok_saat_ini FROM products ORDER BY nama_produk ASC");
 
+// --- 4. QUERY RINCIAN TRANSAKSI (3 QUERY TERPISAH) ---
 
-// --- Query untuk Rincian Tabel (Pakai Filter Tanggal) ---
-$sql_rincian = "SELECT * FROM transaksi $where_clause_uang ORDER BY tanggal_input DESC";
-$result_rincian = $koneksi->query($sql_rincian);
+// Query untuk MODAL
+$sql_modal = "SELECT t.*, p.nama_produk 
+              FROM transaksi t 
+              LEFT JOIN products p ON t.product_id = p.id 
+              WHERE t.tipe = 'MODAL' $filter_sql_rincian
+              ORDER BY t.tanggal DESC";
+$result_modal = $koneksi->query($sql_modal);
+
+// Query untuk PENJUALAN
+$sql_penjualan = "SELECT t.*, p.nama_produk 
+                  FROM transaksi t 
+                  LEFT JOIN products p ON t.product_id = p.id 
+                  WHERE t.tipe = 'PENJUALAN' $filter_sql_rincian
+                  ORDER BY t.tanggal DESC";
+$result_penjualan = $koneksi->query($sql_penjualan);
+
+// Query untuk OPERASIONAL
+$sql_operasional = "SELECT * FROM transaksi t
+                    WHERE t.tipe = 'OPERASIONAL' $filter_sql_rincian
+                    ORDER BY t.tanggal DESC";
+$result_operasional = $koneksi->query($sql_operasional);
 
 $koneksi->close();
-
-function format_rupiah($angka) {
-    return 'Rp ' . number_format($angka, 0, ',', '.');
-}
 ?>
 
 <!DOCTYPE html>
@@ -63,42 +76,61 @@ function format_rupiah($angka) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard Keuangan</title>
-    
     <link rel="stylesheet" href="style.css">
-    
 </head>
 <body>
 
     <div class="container">
         <nav>
-            <a href="input_data.php" class="input">Input Data Baru</a>
+            <a href="index.php" class="active">Dashboard Keuangan</a>
+            <a href="input_data.php" class="input">Input Transaksi</a>
+            <a href="products.php">Kelola Produk</a>
+        </nav>
+
+        <nav>
             <a href="index.php?periode=minggu_ini" class="<?php echo ($periode == 'minggu_ini') ? 'active' : ''; ?>">Minggu Ini</a>
             <a href="index.php?periode=bulan_ini" class="<?php echo ($periode == 'bulan_ini') ? 'active' : ''; ?>">Bulan Ini</a>
             <a href="index.php?periode=semua" class="<?php echo ($periode == 'semua') ? 'active' : ''; ?>">Semua Data</a>
         </nav>
-
-        <div class="summary">
-             <div class="card stok">
-                <h3>Sisa Stok Saat Ini</h3>
-                <p><?php echo $sisa_stok; ?> Pcs</p>
-                <small>(Total Beli - Total Jual)</small>
-            </div>
+        
+        <h2>Daftar Stok Saat Ini</h2>
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nama Produk</th>
+                        <th>Sisa Stok</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if ($result_stok->num_rows == 0): ?>
+                        <tr><td colspan="2">Belum ada produk. <a href="products.php">Tambah produk</a>.</td></tr>
+                    <?php endif; ?>
+                    <?php while($row = $result_stok->fetch_assoc()): ?>
+                        <tr>
+                            <td data-label="Produk"><strong><?php echo htmlspecialchars($row['nama_produk']); ?></strong></td>
+                            <td data-label="Stok" style="font-weight: bold;"><?php echo $row['stok_saat_ini']; ?> Pcs</td>
+                        </tr>
+                    <?php endwhile; ?>
+                </tbody>
+            </table>
         </div>
 
+        <hr style="margin: 30px 0;">
+
         <h2>Ringkasan Keuangan (Periode: <?php echo ucwords(str_replace('_', ' ', $periode)); ?>)</h2>
-        
         <div class="summary">
             <div class="card">
                 <h3>Total Penjualan</h3>
-                <p><?php echo format_rupiah($total_jual); ?></p>
+                <p><?php echo format_rupiah($total_penjualan); ?></p>
             </div>
             <div class="card">
-                <h3>Total Modal Stok</h3>
+                <h3>Total Modal (Stok)</h3>
                 <p><?php echo format_rupiah($total_modal); ?></p>
             </div>
             <div class="card">
                 <h3>Total Operasional</h3>
-                <p><?php echo format_rupiah($total_keluar); ?></p>
+                <p><?php echo format_rupiah($total_operasional); ?></p>
             </div>
             <div class="card">
                 <h3>Keuntungan BERSIH</h3>
@@ -111,53 +143,94 @@ function format_rupiah($angka) {
 
         <hr style="margin: 30px 0;">
 
-        <h2>Rincian Transaksi (Periode: <?php echo ucwords(str_replace('_', ' ', $periode)); ?>)</h2>
-        
+        <h2>Rincian Modal (Beli Stok)</h2>
         <div class="table-wrapper">
             <table>
                 <thead>
                     <tr>
                         <th>Tanggal</th>
-                        <th>Tipe</th>
-                        <th>Keterangan</th>
-                        <th>Qty (Barang)</th>
-                        <th>Jumlah (Rp)</th>
+                        <th>Produk</th>
+                        <th>Qty</th>
+                        <th>Harga Satuan</th>
+                        <th>Total Modal</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php while($row = $result_rincian->fetch_assoc()): ?>
-                        <?php
-                            $class = '';
-                            $prefix = '';
-                            if ($row['tipe'] == 'MASUK') { $class = 'tipe-masuk'; $prefix = '+'; }
-                            if ($row['tipe'] == 'MODAL') { $class = 'tipe-modal'; $prefix = '-'; }
-                            if ($row['tipe'] == 'OPERASIONAL') { $class = 'tipe-operasional'; $prefix = '-'; }
-                        ?>
-                    <tr>
-                        <td data-label="Tanggal"><?php echo date('d M Y, H:i', strtotime($row['tanggal_input'])); ?></td>
-                        <td data-label="Tipe" class="<?php echo $class; ?>"><b><?php echo $row['tipe']; ?></b></td>
-                        <td data-label="Keterangan"><?php echo htmlspecialchars($row['keterangan']); ?></td>
-                        
-                        <td data-label="Qty (Barang)">
-                            <?php 
-                                if ($row['tipe'] == 'MODAL') echo '+ ' . $row['qty'];
-                                else if ($row['tipe'] == 'MASUK') echo '- ' . $row['qty'];
-                                else echo '0';
-                            ?>
-                        </td>
-                        
-                        <td data-label="Jumlah (Rp)" class="<?php echo $class; ?>">
-                            <?php echo $prefix . format_rupiah($row['jumlah']); ?>
-                        </td>
-                    </tr>
-                    <?php endwhile; ?>
-                    <?php if ($result_rincian->num_rows == 0): ?>
-                        <tr><td colspan="5">Tidak ada data transaksi pada periode ini.</td></tr>
+                    <?php if ($result_modal->num_rows == 0): ?>
+                        <tr><td colspan="5">Tidak ada data pembelian modal pada periode ini.</td></tr>
                     <?php endif; ?>
+                    <?php while($row = $result_modal->fetch_assoc()): ?>
+                        <tr>
+                            <td data-label="Tanggal"><?php echo date('d M Y, H:i', strtotime($row['tanggal'])); ?></td>
+                            <td data-label="Produk"><?php echo htmlspecialchars($row['nama_produk']); ?></td>
+                            <td data-label="Qty">+ <?php echo $row['qty']; ?></td>
+                            <td data-label="Harga Satuan"><?php echo format_rupiah($row['harga_satuan']); ?></td>
+                            <td data-label="Total" class="tipe-modal">- <?php echo format_rupiah($row['total_transaksi']); ?></td>
+                        </tr>
+                    <?php endwhile; ?>
                 </tbody>
             </table>
-        </div> </div>
+        </div>
 
+        <h2 style="margin-top: 30px;">Rincian Penjualan</h2>
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Tanggal</th>
+                        <th>Produk</th>
+                        <th>Qty</th>
+                        <th>Harga Satuan</th>
+                        <th>Total Penjualan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if ($result_penjualan->num_rows == 0): ?>
+                        <tr><td colspan="5">Tidak ada data penjualan pada periode ini.</td></tr>
+                    <?php endif; ?>
+                    <?php while($row = $result_penjualan->fetch_assoc()): ?>
+                        <tr>
+                            <td data-label="Tanggal"><?php echo date('d M Y, H:i', strtotime($row['tanggal'])); ?></td>
+                            <td data-label="Produk"><?php echo htmlspecialchars($row['nama_produk']); ?></td>
+                            <td data-label="Qty">- <?php echo $row['qty']; ?></td>
+                            <td data-label="Harga Satuan"><?php echo format_rupiah($row['harga_satuan']); ?></td>
+                            <td data-label="Total" class="tipe-masuk">+ <?php echo format_rupiah($row['total_transaksi']); ?></td>
+                        </tr>
+                    <?php endwhile; ?>
+                </tbody>
+            </table>
+        </div>
+
+        <h2 style="margin-top: 30px;">Rincian Pengeluaran (Operasional)</h2>
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Tanggal</th>
+                        <th>Keterangan</th>
+                        <th>Jumlah</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if ($result_operasional->num_rows == 0): ?>
+                        <tr><td colspan="3">Tidak ada data operasional pada periode ini.</td></tr>
+                    <?php endif; ?>
+                    <?php while($row = $result_operasional->fetch_assoc()): ?>
+                        <tr>
+                            <td data-label="Tanggal"><?php echo date('d M Y, H:i', strtotime($row['tanggal'])); ?></td>
+                            <td data-label="Keterangan"><?php echo htmlspecialchars($row['keterangan']); ?></td>
+                            
+                            <td data-label="Jumlah" class="tipe-operasional">- <?php echo format_rupiah($row['total_transaksi']); ?></td>
+                            
+                        </tr>
+                    <?php endwhile; ?>
+                </tbody>
+            </table>
+        </div>
+
+    </div> <footer class="main-footer">
+        Dibuat oleh <strong>Muzakie-ID</strong> &copy; 2025
+    </footer>
+    
 </body>
 </html>
-

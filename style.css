@@ -283,3 +283,88 @@ th {
         justify-content: center;
     }
 }
+/* --- Tambahkan ini di AKHIR file style.css --- */
+
+.main-footer {
+    text-align: center;
+    padding: 20px 0;
+    margin-top: 20px;
+    color: #868e96; /* Warna abu-abu */
+    font-size: 0.9rem;
+}
+.main-footer strong {
+    color: #495057; /* Warna abu-abu lebih gelap */
+}
+/* Tambahkan di akhir style.css */
+.product-list {
+    max-height: 250px;
+    overflow-y: auto;
+}
+.radio-option.product {
+    flex: 1 1 100%; /* Buat 1 baris 1 produk agar jelas */
+}
+.radio-option.product label {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+}
+.radio-option.product small {
+    color: #007bff;
+    font-weight: bold;
+}
+/* --- Tambahkan ini di AKHIR file style.css --- */
+
+/* Tombol Aksi di dalam Tabel */
+.btn-aksi {
+    display: inline-block;
+    padding: 6px 12px;
+    margin: 2px;
+    border-radius: 6px;
+    text-decoration: none;
+    font-weight: 500;
+    font-size: 0.9rem;
+    color: white;
+}
+.btn-edit {
+    background-color: #007bff;
+}
+.btn-edit:hover {
+    background-color: #0069d9;
+}
+.btn-hapus {
+    background-color: #dc3545;
+}
+.btn-hapus:hover {
+    background-color: #c82333;
+}
+
+/* Tombol Disabled (untuk Hapus saat stok > 0) */
+.btn-disabled {
+    background-color: #6c757d;
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+/* Tombol Batal (di Form Edit) */
+.btn-batal {
+    display: inline-block;
+    padding: 12px 15px;
+    background-color: #6c757d;
+    color: white;
+    border-radius: 8px;
+    text-decoration: none;
+    text-align: center;
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-top: 10px;
+}
+.btn-batal:hover {
+    background-color: #5a6268;
+}
+
+/* Di mobile, buat tombol Batal jadi 100% */
+@media (max-width: 768px) {
+    .btn-batal {
+        width: 100%;
+    }
+}
